@@ -13,6 +13,8 @@ import queue
 from typing import Optional
 import http.server
 import socketserver
+import socket
+import functools
 
 import gradio as gr
 import numpy as np
@@ -50,101 +52,32 @@ body {
 }
 
 .gradio-container {
-    background: transparent !important;
+    background: rgba(12, 14, 22, 0.20) !important;
+    backdrop-filter: blur(20px) saturate(160%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(160%) !important;
     position: relative;
     z-index: 10;
+    border: 1px solid rgba(255,255,255,0.10) !important;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.08) !important;
 }
 
-/* ---- チャットエリア：まるでアバターに持たれているような傾き ---- */
-.chatbot {
-    background: rgba(0, 0, 0, 0.07) !important;
-    backdrop-filter: blur(14px) saturate(130%) !important;
-    -webkit-backdrop-filter: blur(14px) saturate(130%) !important;
-    border: 1px solid rgba(255,255,255,0.06) !important;
-    border-radius: 20px !important;
-    box-shadow: none !important;
-    transform: perspective(1200px) rotateX(0.4deg);
-    transform-origin: center bottom;
-    animation: meta-float 6s ease-in-out infinite;
+/* ---- ガラス化：Gradioの一般コンテナへ強制適用 ---- */
+.gradio-container,
+.gradio-container .block,
+.gradio-container .panel,
+.gradio-container .wrap,
+.gradio-container .gr-panel,
+.gradio-container .gr-box,
+.gradio-container .form,
+.gradio-container .gr-form,
+.gradio-container .gr-row,
+.gradio-container .gr-column {
+    background: rgba(8, 10, 16, 0.22) !important;
+    backdrop-filter: blur(18px) saturate(150%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(150%) !important;
+    border: 1px solid rgba(255,255,255,0.08) !important;
+    box-shadow: 0 8px 28px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.06) !important;
 }
-
-@keyframes meta-float {
-    0%, 100% { transform: perspective(1200px) rotateX(0.4deg) translateY(0); }
-    50%      { transform: perspective(1200px) rotateX(0.4deg) translateY(-3px); }
-}
-
-.message.user {
-    background: rgba(0, 0, 0, 0.15) !important;
-    border-radius: 18px 18px 4px 18px !important;
-    color: var(--ui-fg) !important;
-    border: none !important;
-    text-shadow: 0 1px 3px rgba(0,0,0,0.9) !important;
-}
-
-.message.bot {
-    background: rgba(0, 0, 0, 0.12) !important;
-    border-radius: 18px 18px 18px 4px !important;
-    color: var(--ui-fg) !important;
-    border: none !important;
-    text-shadow: 0 1px 3px rgba(0,0,0,0.9) !important;
-}
-
-/* ---- 入力欄：下縁で手が見えるよう極力透過 ---- */
-.input-box {
-    background: rgba(0, 0, 0, 0.06) !important;
-    backdrop-filter: blur(12px) saturate(130%) !important;
-    -webkit-backdrop-filter: blur(12px) saturate(130%) !important;
-    border: 1px solid rgba(255,255,255,0.06) !important;
-    color: var(--ui-fg) !important;
-    border-radius: 14px !important;
-    box-shadow: none !important;
-    text-shadow: 0 1px 3px rgba(0,0,0,0.9) !important;
-}
-
-.input-row-wrap {
-    background: linear-gradient(to top, rgba(0,0,0,0.25) 0%, rgba(0,0,0,0.05) 60%, transparent 100%) !important;
-    border-radius: 16px !important;
-    padding: 6px !important;
-    backdrop-filter: blur(12px) saturate(120%) !important;
-    -webkit-backdrop-filter: blur(12px) saturate(120%) !important;
-}
-
-.energy-gauge {
-    background: linear-gradient(90deg, #ff6b6b, #feca57, #48dbfb);
-    height: 4px;
-    border-radius: 2px;
-}
-
-.title-text {
-    font-size: 2rem;
-    font-weight: 700;
-    color: var(--ui-accent);
-    text-shadow: 0 0 20px rgba(255, 107, 138, 0.5), 0 2px 6px rgba(0,0,0,0.9);
-    letter-spacing: -0.02em;
-}
-
-.status-panel {
-    background: rgba(0, 0, 0, 0.07) !important;
-    backdrop-filter: blur(12px) saturate(125%) !important;
-    border-radius: 16px !important;
-    padding: 0.8rem;
-    border: 1px solid rgba(255,255,255,0.06) !important;
-}
-
-.send-btn {
-    background: linear-gradient(135deg, #e94560, #ff6b8a) !important;
-    color: white !important;
-    border: none !important;
-    border-radius: 10px !important;
-    text-shadow: 0 1px 2px rgba(0,0,0,0.4) !important;
-}
-
-.slider-container {
-    background: transparent !important;
-    backdrop-filter: none !important;
-    border-radius: 10px !important;
-}
-
 /* 全テキストに影を落とし、VRM背景との可読性を確保 */
 p, span, label, div, h1, h2, h3, h4 {
     text-shadow: 0 1px 3px rgba(0,0,0,0.85) !important;
@@ -556,10 +489,34 @@ def start_vrm_server(port=8080):
             self.send_response(200)
             self.end_headers()
 
-    os.chdir(os.path.dirname(__file__))
-    with socketserver.TCPServer(("", port), CORSRequestHandler) as httpd:
-        print(f"[HTTP] VRM server started on http://localhost:{port}")
-        httpd.serve_forever()
+    base_dir = os.path.dirname(__file__)
+    handler = functools.partial(CORSRequestHandler, directory=base_dir)
+
+    try:
+        with socketserver.TCPServer(("", port), handler) as httpd:
+            print(f"[HTTP] VRM server started on http://localhost:{port}")
+            httpd.serve_forever()
+    except OSError as e:
+        # 既に別プロセスで起動している等（再起動時に多い）
+        print(f"[HTTP] VRM server not started (port {port}): {e}")
+        return
+
+
+def find_free_port(preferred: int = 8080, max_tries: int = 20) -> int:
+    for port in range(preferred, preferred + max_tries):
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.bind(("", port))
+            return port
+        except OSError:
+            continue
+        finally:
+            try:
+                s.close()
+            except Exception:
+                pass
+    return preferred
 
 
 # ------------------------------------------------------------------
@@ -573,34 +530,25 @@ if __name__ == "__main__":
     parser.add_argument("--share", action="store_true")
     args = parser.parse_args()
 
+    vrm_port = find_free_port(8080, 20)
+
     # Start VRM HTTP server in background
-    vrm_server_thread = threading.Thread(target=start_vrm_server, kwargs={"port": 8080}, daemon=True)
+    vrm_server_thread = threading.Thread(target=start_vrm_server, kwargs={"port": vrm_port}, daemon=True)
     vrm_server_thread.start()
     time.sleep(1)  # Wait for server to start
 
     demo = create_ui()
-    demo.launch(
-        server_name=args.host,
-        server_port=args.port,
-        share=args.share,
-        css=CUSTOM_CSS,
-        show_error=True,
-        head="""
-        <script type="importmap">
-        {
-          "imports": {
-            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
-            "@pixiv/three-vrm": "https://unpkg.com/@pixiv/three-vrm@3.0.0/lib/three-vrm.module.js"
-          }
-        }
-        </script>
+
+    head_html = """
         <script type="module">
         (async () => {
           try {
-            const THREE = await import('three');
-            const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-            const { VRMLoaderPlugin, VRMUtils } = await import('@pixiv/three-vrm');
+                        // Import Maps を使わずに CDN の ESM を直接読み込む。
+                        // （Firefox 等で importmap が効かず "bare specifier" で落ちる事故を潰す）
+                        const THREE = await import('https://esm.sh/three@0.160.0');
+                        const { GLTFLoader } = await import('https://esm.sh/three@0.160.0/examples/jsm/loaders/GLTFLoader.js');
+                        const { VRMLoaderPlugin, VRMUtils } = await import('https://esm.sh/@pixiv/three-vrm@3.0.0');
+                        console.log('[VRM] three revision:', THREE.REVISION);
 
             // Wait for canvas
             let canvas = document.getElementById('vrm-canvas');
@@ -642,16 +590,15 @@ if __name__ == "__main__":
             const loader = new GLTFLoader();
             loader.register(parser => new VRMLoaderPlugin(parser));
 
-            loader.load('http://localhost:8080/Sosorp.vrm',
+                                                const vrmUrl = `http://${location.hostname}:__VRM_PORT__/Sosorp.vrm`;
+                                                loader.load(vrmUrl,
               (gltf) => {
                 console.log('[VRM] Model loaded successfully');
                 const vrm = gltf.userData.vrm;
-                VRMUtils.removeUnnecessaryVertices(gltf.scene);
-                VRMUtils.removeUnnecessaryJoints(gltf.scene);
                 scene.add(vrm.scene);
 
                                 // VRM0/VRM1の座標差を吸収（可能なら）
-                                try { VRMUtils.rotateVRM0(vrm); } catch(e) {}
+                                try { VRMUtils.rotateVRM0(gltf.scene); } catch(e) {}
 
                                 // AABBで足元合わせ + カメラ自動フィット（見切れ防止）
                                 const fitAvatarToView = () => {
@@ -662,7 +609,7 @@ if __name__ == "__main__":
                                     const size = box.getSize(new THREE.Vector3());
                                     const bottomY = box.min.y;
 
-                                    // 足元を y=0、X/Z は中心へ寄せる
+                                      // 足元を y=0、X/Z は中心へ寄せる
                                     vrm.scene.position.x -= center.x;
                                     vrm.scene.position.z -= center.z;
                                     vrm.scene.position.y -= bottomY;
@@ -670,14 +617,18 @@ if __name__ == "__main__":
                                     const box2 = new THREE.Box3().setFromObject(vrm.scene);
                                     const size2 = box2.getSize(new THREE.Vector3());
 
+                                      // 少し上に持ち上げる（見切れ防止）
+                                      const lift = size2.y * 0.05;
+                                      vrm.scene.position.y += lift;
+
                                     // 高さでフィット（全身が入ることを最優先）
                                     const fov = camera.fov * (Math.PI / 180);
-                                    const targetY = size2.y * 0.52;
-                                    const camY = size2.y * 0.78;
+                                    const targetY = size2.y * 0.56;
+                                    const camY = size2.y * 0.88;
                                     const fitHeight = Math.max(size2.y, 0.001);
-                                    const distance = (fitHeight * 0.55) / Math.tan(fov / 2);
+                                    const distance = (fitHeight * 0.60) / Math.tan(fov / 2);
 
-                                    camera.position.set(0, camY, distance * 1.15);
+                                    camera.position.set(0, camY, distance * 1.25);
                                     camera.lookAt(0, targetY, 0);
                                 };
 
@@ -729,32 +680,92 @@ if __name__ == "__main__":
                                     }
                                 }, 120);
 
-                const clock = new THREE.Clock();
-                let prevTime = 0;
+                                const clock = new THREE.Clock();
+                                let prevTime = 0;
 
-                                // Boneノード取得（VRM0/VRM1でAPI差異があるのでフォールバック）
-                                const getBone = (name) => {
-                                    try {
-                                        const h = vrm && vrm.humanoid;
-                                        if (!h) return null;
-                                        if (h.getNormalizedBoneNode) {
-                                            const n = h.getNormalizedBoneNode(name);
-                                            if (n) return n;
+                                // Bone解決（three-vrmの正規API + 生ボーンフォールバック）
+                                const boneMap = new Map();
+                                vrm.scene.traverse((obj) => {
+                                    if (obj && obj.isBone && obj.name) {
+                                        boneMap.set(obj.name.toLowerCase(), obj);
+                                    }
+                                });
+
+                                const boneAliases = {
+                                    hips: ['hips', 'j_bip_c_hips', 'j_bip_c_hip'],
+                                    spine: ['spine', 'j_bip_c_spine'],
+                                    chest: ['chest', 'upperchest', 'j_bip_c_chest', 'j_bip_c_upperchest'],
+                                    neck: ['neck', 'j_bip_c_neck'],
+                                    head: ['head', 'j_bip_c_head'],
+                                    leftUpperArm: ['leftupperarm', 'j_bip_l_upperarm', 'mixamorig:leftarm'],
+                                    leftLowerArm: ['leftlowerarm', 'j_bip_l_lowerarm', 'leftforearm', 'mixamorig:leftforearm'],
+                                    leftHand: ['lefthand', 'j_bip_l_hand', 'mixamorig:lefthand'],
+                                    rightUpperArm: ['rightupperarm', 'j_bip_r_upperarm', 'mixamorig:rightarm'],
+                                    rightLowerArm: ['rightlowerarm', 'j_bip_r_lowerarm', 'rightforearm', 'mixamorig:rightforearm'],
+                                    rightHand: ['righthand', 'j_bip_r_hand', 'mixamorig:righthand'],
+                                    leftUpperLeg: ['leftupperleg', 'j_bip_l_upleg', 'j_bip_l_upperleg', 'mixamorig:leftupleg'],
+                                    rightUpperLeg: ['rightupperleg', 'j_bip_r_upleg', 'j_bip_r_upperleg', 'mixamorig:rightupleg'],
+                                };
+
+                                const findBone = (key) => {
+                                    const aliases = boneAliases[key] || [];
+                                    for (const a of aliases) {
+                                        const hit = boneMap.get(a.toLowerCase());
+                                        if (hit) return hit;
+                                    }
+                                    for (const a of aliases) {
+                                        const al = a.toLowerCase();
+                                        for (const [k, v] of boneMap.entries()) {
+                                            if (k.includes(al)) return v;
                                         }
-                                        if (h.getRawBoneNode) {
-                                            const n = h.getRawBoneNode(name);
-                                            if (n) return n;
-                                        }
-                                        if (h.getBoneNode) {
-                                            const n = h.getBoneNode(name);
-                                            if (n) return n;
-                                        }
-                                    } catch(e) {}
+                                    }
                                     return null;
                                 };
 
-                const animate = () => {
-                  requestAnimationFrame(animate);
+                                const bones = {
+                                    hips: findBone('hips'),
+                                    spine: findBone('spine'),
+                                    chest: findBone('chest'),
+                                    neck: findBone('neck'),
+                                    head: findBone('head'),
+                                    leftUpperArm: findBone('leftUpperArm'),
+                                    leftLowerArm: findBone('leftLowerArm'),
+                                    leftHand: findBone('leftHand'),
+                                    rightUpperArm: findBone('rightUpperArm'),
+                                    rightLowerArm: findBone('rightLowerArm'),
+                                    rightHand: findBone('rightHand'),
+                                    leftUpperLeg: findBone('leftUpperLeg'),
+                                    rightUpperLeg: findBone('rightUpperLeg'),
+                                };
+
+                                const baseRot = new Map();
+                                const basePos = new Map();
+                                const rememberBase = (node) => {
+                                    if (!node) return;
+                                    if (!baseRot.has(node)) baseRot.set(node, node.rotation.clone());
+                                    if (!basePos.has(node)) basePos.set(node, node.position.clone());
+                                };
+
+                                Object.values(bones).forEach(rememberBase);
+                                const baseScenePos = vrm.scene.position.clone();
+
+                                const pose = (node, rx, ry, rz) => {
+                                    if (!node) return;
+                                    const base = baseRot.get(node);
+                                    if (base) {
+                                        node.rotation.set(base.x + rx, base.y + ry, base.z + rz);
+                                    } else {
+                                        node.rotation.set(rx, ry, rz);
+                                    }
+                                };
+
+                                const offsetPos = (node, dx, dy, dz) => {
+                                    if (!node) return;
+                                    const base = basePos.get(node) || new THREE.Vector3();
+                                    node.position.set(base.x + dx, base.y + dy, base.z + dz);
+                                };
+
+                                const animate = () => {
                   const time = clock.getElapsedTime();
                   const deltaTime = Math.min(time - prevTime, 0.1);
                   prevTime = time;
@@ -763,99 +774,50 @@ if __name__ == "__main__":
                   const now = Date.now() / 1000;
                   const isSpeaking = targetEmotion.speaking && (now - targetEmotion.ts < 3.0);
 
-                  // ---- ボーン制御（ちゃんと計算） ----
-                  if (vrm && vrm.humanoid) {
-                    const h = vrm.humanoid;
+                                    try {
+                                        // ---- ボーン制御（ちゃんと計算 + アグレッシブ待機） ----
+                                        if (vrm) {
+                                            // ベースの浮遊（骨が取れなくても動く）
+                                            vrm.scene.position.y = baseScenePos.y + Math.sin(time * 1.2) * 0.08;
+                                            vrm.scene.position.x = baseScenePos.x + Math.sin(time * 0.6) * 0.04;
+                                            vrm.scene.rotation.y = Math.sin(time * 0.5) * 0.18;
 
-                    // 呼吸・待機揺れ
-                    const breath = Math.sin(time * 1.4) * 0.015;
-                    const swayY = Math.sin(time * 0.35) * 0.04;
+                                        const breath = Math.sin(time * 1.6) * 0.02;
+                                        const sway = Math.sin(time * 0.45) * 0.08;
+                                        const pulse = Math.sin(time * 1.1) * 0.06;
 
-                    // Hips: 安定基盤、微動
-                    const node_hips = getBone('hips');
-                    if (node_hips) {
-                                            node_hips.position.y = breath;
-                      node_hips.rotation.y = swayY * 0.3;
-                      node_hips.rotation.x = Math.sin(time * 0.25) * 0.01;
-                    }
+                                        // Hips: 安定基盤、微動
+                                        offsetPos(bones.hips, 0, breath, 0);
+                                        pose(bones.hips, 0.02 * pulse, sway * 0.35, 0);
 
-                    // Spine: 画面（ユーザー）に少し傾ける
-                    const node_spine = getBone('spine');
-                    if (node_spine) {
-                      node_spine.rotation.x = 0.12 + Math.sin(time * 0.4) * 0.025;
-                      node_spine.rotation.z = Math.sin(time * 0.3) * 0.02;
-                    }
+                                        // Spine: 画面（ユーザー）に少し傾ける
+                                        pose(bones.spine, 0.16 + Math.sin(time * 0.6) * 0.05, 0, Math.sin(time * 0.5) * 0.04);
 
-                    // Chest: 前傾
-                    const node_chest = getBone('chest');
-                    if (node_chest) {
-                      node_chest.rotation.x = 0.08 + Math.sin(time * 0.35) * 0.02;
-                      node_chest.rotation.y = Math.sin(time * 0.28) * 0.03;
-                    }
+                                        // Chest: 前傾
+                                        pose(bones.chest, 0.12 + Math.sin(time * 0.55) * 0.05, Math.sin(time * 0.35) * 0.06, 0);
 
-                    // Neck: ユーザー方向
-                    const node_neck = getBone('neck');
-                    if (node_neck) {
-                      node_neck.rotation.x = -0.12 + Math.sin(time * 0.3) * 0.03;
-                      node_neck.rotation.y = Math.sin(time * 0.22) * 0.07;
-                    }
+                                        // Neck: ユーザー方向
+                                        pose(bones.neck, -0.16 + Math.sin(time * 0.35) * 0.06, Math.sin(time * 0.28) * 0.10, 0);
 
-                    // Head: 少しうつむき気味でUIを見下ろす
-                    const node_head = getBone('head');
-                    if (node_head) {
-                      node_head.rotation.x = -0.08 + Math.sin(time * 0.2) * 0.03;
-                      node_head.rotation.y = Math.sin(time * 0.18) * 0.05;
-                      node_head.rotation.z = Math.cos(time * 0.15) * 0.03;
+                                        // Head: 少しうつむき気味でUIを見下ろす
+                                        pose(bones.head, -0.10 + Math.sin(time * 0.3) * 0.06, Math.sin(time * 0.22) * 0.10, Math.cos(time * 0.25) * 0.05);
+
+                                        // ---- 両腕：画面下縁にかけるように前に伸ばす（強め） ----
+                                        pose(bones.leftUpperArm, 1.28 + Math.sin(time * 0.7) * 0.08, 0.16 + Math.sin(time * 0.45) * 0.06, -0.48 + Math.sin(time * 0.55) * 0.06);
+                                        pose(bones.leftLowerArm, 0.70 + Math.sin(time * 0.8 + 0.7) * 0.08, 0, 0.10 + Math.sin(time * 0.7) * 0.04);
+                                        pose(bones.leftHand, -0.34 + Math.sin(time * 0.95) * 0.08, 0.18 + Math.sin(time * 0.8) * 0.06, 0.22 + Math.sin(time * 0.85) * 0.07);
+
+                                        pose(bones.rightUpperArm, 1.28 + Math.sin(time * 0.7 + 1.5) * 0.08, -0.16 - Math.sin(time * 0.45 + 1.5) * 0.06, 0.48 - Math.sin(time * 0.55 + 1.5) * 0.06);
+                                        pose(bones.rightLowerArm, 0.70 + Math.sin(time * 0.8 + 2.0) * 0.08, 0, -0.10 - Math.sin(time * 0.7 + 1.0) * 0.04);
+                                        pose(bones.rightHand, -0.34 + Math.sin(time * 0.95 + 1.3) * 0.08, -0.18 - Math.sin(time * 0.8 + 1.3) * 0.06, -0.22 - Math.sin(time * 0.85 + 1.3) * 0.07);
+
+                                        // 脚：安定
+                                        pose(bones.leftUpperLeg, Math.sin(time * 0.3) * 0.04, 0, 0);
+                                        pose(bones.rightUpperLeg, -Math.sin(time * 0.3) * 0.04, 0, 0);
                     }
 
-                    // ---- 両腕：画面下縁にかけるように前に伸ばす ----
-                    // 左腕
-                    const node_lUA = getBone('leftUpperArm');
-                    if (node_lUA) {
-                      node_lUA.rotation.x = 1.15 + Math.sin(time * 0.5) * 0.04;   // 前方へ ~66deg
-                      node_lUA.rotation.z = -0.35 + Math.sin(time * 0.4) * 0.03;  // 体側から外へ少し
-                      node_lUA.rotation.y = 0.1 + Math.sin(time * 0.45) * 0.04;
-                    }
-                    const node_lLA = getBone('leftLowerArm');
-                    if (node_lLA) {
-                      node_lLA.rotation.x = 0.55 + Math.sin(time * 0.6 + 0.5) * 0.06; // 肘曲げ
-                      node_lLA.rotation.z = 0.05 + Math.sin(time * 0.7) * 0.03;
-                    }
-                    const node_lHand = getBone('leftHand');
-                    if (node_lHand) {
-                      node_lHand.rotation.x = -0.25 + Math.sin(time * 0.8) * 0.06; // 手首を手前へ
-                      node_lHand.rotation.z = 0.15 + Math.sin(time * 0.9) * 0.08;
-                      node_lHand.rotation.y = 0.1 + Math.sin(time * 0.75) * 0.05;
-                    }
-
-                    // 右腕（ミラー+位相ずらし）
-                    const node_rUA = getBone('rightUpperArm');
-                    if (node_rUA) {
-                      node_rUA.rotation.x = 1.15 + Math.sin(time * 0.5 + 1.2) * 0.04;
-                      node_rUA.rotation.z = 0.35 - Math.sin(time * 0.4 + 1.2) * 0.03;
-                      node_rUA.rotation.y = -0.1 - Math.sin(time * 0.45 + 1.2) * 0.04;
-                    }
-                    const node_rLA = getBone('rightLowerArm');
-                    if (node_rLA) {
-                      node_rLA.rotation.x = 0.55 + Math.sin(time * 0.6 + 1.7) * 0.06;
-                      node_rLA.rotation.z = -0.05 - Math.sin(time * 0.7 + 1.2) * 0.03;
-                    }
-                    const node_rHand = getBone('rightHand');
-                    if (node_rHand) {
-                      node_rHand.rotation.x = -0.25 + Math.sin(time * 0.8 + 1.2) * 0.06;
-                      node_rHand.rotation.z = -0.15 - Math.sin(time * 0.9 + 1.2) * 0.08;
-                      node_rHand.rotation.y = -0.1 - Math.sin(time * 0.75 + 1.2) * 0.05;
-                    }
-
-                    // 脚：安定
-                    const node_lUL = getBone('leftUpperLeg');
-                    if (node_lUL) { node_lUL.rotation.x = Math.sin(time * 0.3) * 0.03; }
-                    const node_rUL = getBone('rightUpperLeg');
-                    if (node_rUL) { node_rUL.rotation.x = -Math.sin(time * 0.3) * 0.03; }
-                  }
-
-                  // ---- 表情制御（感情連動 + 口パク） ----
-                  if (vrm && vrm.expressionManager) {
+                                        // ---- 表情制御（感情連動 + 口パク） ----
+                                        if (vrm && vrm.expressionManager) {
                     const em = targetEmotion.emotion || 'neutral';
                     const intens = targetEmotion.intensity || 0.3;
                     const exprLerp = 1.0 - Math.exp(-deltaTime * 4.5); // ~220ms で追従
@@ -926,10 +888,14 @@ if __name__ == "__main__":
                       vrm.expressionManager.setValue('blinkRight', blink);
                     } catch(e) {}
                                         try { vrm.expressionManager.setValue('blink', blink); } catch(e) {}
-                  }
+                                        }
 
-                  if (vrm) { vrm.update(deltaTime); }
-                  renderer.render(scene, camera);
+                                        if (vrm) { vrm.update(deltaTime); }
+                                    } catch (e) {
+                                        console.warn('[VRM] Animate error:', e);
+                                    }
+
+                                    renderer.render(scene, camera);
                 };
 
                                 // Canvas: UIの背面に固定（UIをガラス化して“侵食”を見せる）
@@ -961,8 +927,12 @@ if __name__ == "__main__":
                                     try {
                                         if (!uiElem) return;
 
-                                        const lh = getBone('leftHand') || getBone('leftLowerArm') || getBone('leftUpperArm');
-                                        const rh = getBone('rightHand') || getBone('rightLowerArm') || getBone('rightUpperArm');
+                                        if (vrm && vrm.scene) {
+                                            vrm.scene.updateMatrixWorld(true);
+                                        }
+
+                                        const lh = bones.leftHand || bones.leftLowerArm || bones.leftUpperArm;
+                                        const rh = bones.rightHand || bones.rightLowerArm || bones.rightUpperArm;
 
                                         if (!lh && !rh) {
                                             currentUiOffset = lerp(currentUiOffset, 0, 0.08);
@@ -1003,7 +973,7 @@ if __name__ == "__main__":
                                     }
                                 })();
 
-                                animate();
+                                renderer.setAnimationLoop(animate);
               },
               undefined,
               (error) => { console.error('[VRM] Failed to load model:', error); }
@@ -1024,4 +994,13 @@ if __name__ == "__main__":
         })();
         </script>
         """
+    head_html = head_html.replace("__VRM_PORT__", str(vrm_port))
+
+    demo.launch(
+        server_name=args.host,
+        server_port=args.port,
+        share=args.share,
+        css=CUSTOM_CSS,
+        show_error=True,
+        head=head_html,
     )
