@@ -1,0 +1,5 @@
+.env
+venv/
+_pycache__/
+logs/
+out/

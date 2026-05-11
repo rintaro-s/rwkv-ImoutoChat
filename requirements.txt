@@ -1,0 +1,27 @@
+# Core
+torch>=2.0
+rwkv>=0.8.32
+
+# UI
+gradio>=6.0
+
+# STT
+faster-whisper
+scipy
+
+# TTS
+edge-tts
+sherpa-onnx
+soundfile
+
+# Utilities
+numpy
+huggingface_hub
+transformers
+
+# Fine-tuning (RWKV-PEFT)
+# lightning>=2.0.0
+# deepspeed
+# bitsandbytes
+# rwkv-fla
+# einops
